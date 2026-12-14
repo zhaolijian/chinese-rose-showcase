@@ -14,7 +14,7 @@
 |---|---|---|
 | 单人维护 | 产品、前端、后端、测试、上线都是一个人 | 单体优先、少中间件、单机可运行 |
 | 成本敏感 | OCR / LLM 按调用计费 | 免费能力优先，识别与整理合并成一次调用 |
-| 快速上线 | 从立项到上线半年多，中间还返工过两次架构 | 不做微服务、不做消息队列、不做多端同步 |
+| 快速上线 | 开发过程中返工过两次架构 | 不做微服务、不做消息队列、不做多端同步 |
 | 移动端为主 | 微信小程序是唯一正式渠道 | 前端以 uni-app 为主，H5 只做测试宿主 |
 | AI 输出不稳定 | LLM 会返回不规范内容 | 全链路做校验、净化、降级与兜底 |
 
@@ -33,9 +33,9 @@ flowchart TB
 
     subgraph GoApp["Go 单体服务"]
         API["接口层<br/>Gin 路由 · JWT 中间件 · 统一响应"]
-        UC["应用层（UseCase）<br/>auth / book / note / mindmap / storage / feedback"]
+        UC["应用层（UseCase）<br/>auth / book / note / mindmap / ocr / feedback"]
         DOM["领域层<br/>entity · repository 接口 · 领域服务"]
-        INF["基础设施层<br/>MySQL / COS / LLM / OCR / SMS / PDF"]
+        INF["基础设施层<br/>MySQL / COS / LLM / 微信 / ISBN / SMS / PDF / 渲染"]
     end
 
     MYSQL[("MySQL 8")]
@@ -43,7 +43,7 @@ flowchart TB
     WX["微信登录接口<br/>code2Session / getPhoneNumber"]
     SMS["短信服务<br/>验证码"]
     LLM["通义千问<br/>文本 / 多模态"]
-    OCR["腾讯云 OCR<br/>备用识别"]
+    GLM["智谱 GLM<br/>备用多模态识别"]
     RENDER["Node.js 渲染服务<br/>Markdown → PNG"]
 
     MP -->|HTTPS| NG
@@ -56,7 +56,7 @@ flowchart TB
     INF --> WX
     INF --> SMS
     INF --> LLM
-    INF --> OCR
+    INF --> GLM
     INF --> RENDER
 ```
 
@@ -77,21 +77,21 @@ internal/
 ├── application/             # 应用层
 │   ├── usecase/             # 业务流程编排（一个模块一个 UseCase）
 │   ├── dto/                 # 请求 / 响应结构
-│   └── strategy/            # OCR 等可切换策略
+│   └── strategy/            # 用户信息生成等可切换策略
 ├── domain/                  # 领域层
 │   ├── entity/              # 业务实体
 │   ├── repository/          # 仓储接口（不含 SQL）
 │   └── service/             # 领域服务接口（AI、OCR、PDF）
 ├── infrastructure/          # 基础设施层
 │   ├── persistence/mysql/   # GORM 模型、仓储实现、迁移
-│   ├── external/            # COS / 微信 / OCR / PDF / 渲染服务客户端
+│   ├── external/            # COS / 微信 / ISBN / PDF / 渲染服务客户端
 │   ├── llm/                 # 大模型适配器（工厂 + 供应商实现）
 │   ├── sms/                 # 短信服务与限流
 │   └── config/              # 配置加载
 └── pkg/                     # 通用包：错误码、统一响应、日志、加密
 ```
 
-分层的实际收益是**可替换**：OCR 从"微信插件"换成"多模态 LLM"时，只改了策略与 UseCase 编排，Handler 与前端接口协议基本没动；模型供应商在适配器层用工厂切换（通义千问 / 其它兼容 OpenAI 协议的服务）。
+分层的实际收益是**可替换**：OCR 从"微信插件"换成"多模态 LLM"时，只改了策略与 UseCase 编排，Handler 与前端接口协议基本没动；模型供应商在适配器层用工厂切换（通义千问 / 智谱 GLM）。
 
 ---
 
@@ -107,7 +107,7 @@ internal/
 | 图片是否出端 | 否 | 是（上传到对象存储临时目录） |
 | 优点 | 免费、快、隐私口径好 | 识别 + 理解 + 结构化一次完成，精度更好 |
 | 缺点 | 精度有限、切行分段差、依赖平台插件、无法多端 | 有调用成本、等待更久、需要隐私口径调整、输出需要净化 |
-| 结论 | 作为过渡方案；"图片不出端"的优势保留，但精度与结构化不足 | **作为主链路**；腾讯云 OCR 留作备用降级 |
+| 结论 | 作为过渡方案；"图片不出端"的优势保留，但精度与结构化不足 | **作为主链路**；备用降级为切换多模态模型（通义千问 / 智谱 GLM）与手动输入 |
 
 ### 4.2 主链路时序
 
@@ -123,10 +123,10 @@ sequenceDiagram
     U->>FE: 拍照 / 相册选图 + 框选划线区域
     FE->>FE: 压缩（限制长边与质量，控制上传体积）
     FE->>API: POST /storage/presign（文件名、类型，单次 ≤5 张）
-    API-->>FE: 预签名上传 URL（1 小时有效）
+    API-->>FE: 预签名上传 URL（10 分钟有效）
     FE->>COS: PUT 图片（直传，后端不中转）
     FE->>API: POST /notes/{id}/smart-format-stream（图片 URL、段落位置、模式）
-    API->>API: 校验：归属、图片数量、格式、URL 白名单
+    API->>API: 校验：笔记归属、图片数量、格式
     API->>LLM: 识别 + 按规则整理（含上下文段落）
     LLM-->>API: 流式返回文本 / HTML 片段
     API->>API: 白名单净化（去脚本 / 危险标签）+ 标记高亮
@@ -138,9 +138,9 @@ sequenceDiagram
 
 ### 4.3 关键设计点
 
-- **为什么用预签名 URL 直传**：图片走前端直传，后端不接收大文件、不占内存、不占带宽；代价是需要处理临时文件的清理与访问权限。上传路径按用户与时间分目录，避免覆盖与越权。
+- **为什么用预签名 URL 直传**：图片走前端直传，后端不接收大文件、不占内存、不占带宽；代价是需要处理临时文件的清理与访问权限。上传路径按用户（OCR 图再按批次）分目录，避免覆盖。
 - **为什么用 SSE 而不是轮询**：一次整理可能持续数秒到十几秒，轮询会产生大量无效请求且体验断裂；SSE 可以边生成边展示，并用心跳避免网关把长连接判死。代价是前端要处理流式解析、超时与断线重连。
-- **上下文怎么给**：整理某段划线时，把该段**前 2 段 + 后 1 段**作为上下文一起送给模型，让模型能补全语义断裂的句子，而不是孤立地识别一行字。
+- **上下文怎么给**：整理某段划线时，把该段**前一段 + 后一段**（最近的非空段落）作为上下文一起送给模型，让模型能补全语义断裂的句子，而不是孤立地识别一行字。
 - **输出怎么控**：模型返回的 HTML 必须过白名单净化（只保留段落、列表、加粗等安全标签），再把识别的划线内容转成高亮样式；**永远不直接信任模型输出**。
 - **失败怎么办**：识别失败 / 超时 / 模型返回不合规时，提示用户重试或转手动输入；不覆盖用户已有内容。
 
@@ -176,7 +176,7 @@ sequenceDiagram
 
 ## 6. 链路 C：导出
 
-- **支持格式**：单条笔记 → PDF / Word（docx）/ Markdown（早期曾实现并测试过书籍汇总导出接口，最终交付里没有保留）；
+- **支持格式**：单条笔记 → PDF / Word（docx）；早期还实现并测试过书籍汇总导出接口，最终交付里没有保留；
 - **流程**：服务端生成文件 → 上传 COS → 返回带过期时间的预签名下载地址 → 前端下载 / 分享；
 - **取舍**：PDF 需要处理中文字体嵌入（字体文件不随本仓库分发），排版用固定模板而不是所见即所得编辑器——保证"导出的东西可打印"，但牺牲了自定义排版能力；
 - **实测**：单条笔记 PDF 生成约 0.75s（接口级测试记录，不含下载）。
@@ -190,7 +190,6 @@ erDiagram
     USERS ||--o{ BOOKS : owns
     USERS ||--o{ NOTES : writes
     USERS ||--o{ MINDMAPS : generates
-    USERS ||--o{ EXPORT_RECORDS : exports
     BOOKS ||--o{ CHAPTERS : has
     BOOKS ||--o{ NOTES : contains
     BOOKS ||--o{ MINDMAPS : produces
@@ -215,7 +214,7 @@ erDiagram
         string publisher
         string cover_url
         int pages
-        string source "manual / isbn / scan"
+        string source "manual / isbn_api"
     }
     CHAPTERS {
         bigint id PK
@@ -247,12 +246,6 @@ erDiagram
         json data "结构与原始 Markdown"
         string image_url
     }
-    EXPORT_RECORDS {
-        bigint id PK
-        bigint user_id FK
-        string format
-        string file_url
-    }
     BOOK_INFO {
         string isbn PK
         string title
@@ -276,8 +269,8 @@ erDiagram
 
 | 分组 | 代表接口 | 说明 |
 |---|---|---|
-| 认证 | `POST /auth/wechat/quick-login`、`POST /auth/code/sms`、`POST /auth/phone/login`、`GET /users/profile`、`POST /auth/logout` | 微信一键登录为主，短信验证码登录降级；JWT 7 天 |
-| 书籍 | `GET/POST/PUT/DELETE /books`、`GET /books/search`、`POST /books/batch-delete`、`GET /books/isbn/:isbn`、`GET /books/{id}/chapters` | 含 ISBN 查询与章节列表；删除前校验关联数据 |
+| 认证 | `POST /auth/wechat/quick-login`、`POST /auth/code/sms`、`POST /auth/phone/login`、`GET /users/profile`、`POST /auth/logout` | 微信一键登录为主，短信验证码登录降级；JWT 12 小时 |
+| 书籍 | `GET/POST/PUT/DELETE /books`、`GET /books/search`、`POST /books/batch-delete`、`GET /books/isbn?isbn=`、`GET /books/{id}/chapters` | 含 ISBN 查询（公开接口，query 形式）与章节列表；删除前校验关联数据 |
 | 笔记 | `GET/POST/PUT/DELETE /notes`、`DELETE /notes/batch`、`POST /notes/{id}/smart-format-stream`、`POST /notes/{id}/export` | 编辑保存、AI 整理（SSE）、导出 |
 | 思维导图 | `POST /books/{id}/mindmap/generate`、`GET /books/{id}/mindmap`、`GET /mindmaps`、`DELETE /books/{id}/mindmap` | 按书生成、查看、删除 |
 | 存储 | `POST /storage/presign`、`POST /storage/cover/presign`、`DELETE /storage/temp` | 预签名直传与临时文件清理 |
@@ -286,7 +279,7 @@ erDiagram
 **接口层面的两个细节**：
 
 1. **流式接口的协议**：`smart-format-stream` 用 SSE，返回事件里区分"心跳 / 内容增量 / 错误 / 结束"，前端按事件类型解析——这样长请求在网关层不会被误判为超时；
-2. **上传接口只发签名不算权限**：预签名 URL 有时效与目录隔离，服务端在"生成整理任务"时还会再校验一次图片 URL 是否属于当前用户，避免拿到别人的图片地址就能处理。
+2. **上传接口只发签名不算权限**：预签名 URL 有时效与目录隔离（按 `用户 / 批次` 分目录），整理任务会校验笔记归属；但"图片 URL 是否属于当前用户"这一层没有做强制校验，是当时留下的 TODO。
 
 ---
 
@@ -295,12 +288,12 @@ erDiagram
 | 项 | 状态 | 说明 |
 |---|---|---|
 | 传输加密 | ✅ | 全站 HTTPS |
-| 鉴权 | ✅ | JWT（7 天）+ 中间件统一校验；受保护接口不允许绕过 |
+| 鉴权 | ✅ | JWT（12 小时）+ 中间件统一校验；受保护接口不允许绕过 |
 | 数据隔离 | ✅（主体） | 书籍 / 笔记 / 导图接口按 `user_id` 校验归属；个别辅助接口的校验项当时仍有 TODO，未逐项闭环 |
 | 敏感字段加密 | ✅ | 手机号、反馈联系方式 AES 加密存储 + HMAC 索引 |
 | 日志脱敏 | ✅ | 手机号、token 等敏感信息在日志中打码 |
 | 对象存储权限 | ✅ | 预签名 URL 直传，密钥不下发前端；临时目录可清理 |
-| 输入校验 | ✅ | 参数绑定 + 必填 / 格式 / 长度校验；文件类型与大小白名单 |
+| 输入校验 | ✅ | 参数绑定 + 必填 / 格式 / 长度校验；文件类型白名单（体积靠前端压缩控制，服务端没有硬限制） |
 | 端到端加密 | ❌ **未实现** | 服务端可解密笔记内容；不要把它写进产品承诺 |
 | 审计日志 | ⚠️ 部分 | 有结构化请求日志与错误日志，没有独立审计流水 |
 | 监控告警 | ❌ 未做 | 没有 APM / 指标看板 / 告警，内测期靠人工看日志 |

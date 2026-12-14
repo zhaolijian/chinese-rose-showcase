@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 760" width="1160" height="760" role="img" aria-labelledby="title desc">
   <title id="title">阅记（Yueji）系统架构总览</title>
-  <desc id="desc">微信小程序与 H5 经 Nginx 访问 Go 单体服务；服务依赖 MySQL 与对象存储 COS，并调用微信登录、短信、通义千问、腾讯云 OCR 与 Node.js 渲染服务；OCR 图片由前端预签名直传 COS。</desc>
+  <desc id="desc">微信小程序与 H5 经 Nginx 访问 Go 单体服务；服务依赖 MySQL 与对象存储 COS，并调用微信登录、短信、通义千问 VL / 智谱 GLM 与 Node.js 渲染服务；OCR 图片由前端预签名直传 COS。</desc>
 
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -76,7 +76,7 @@
   <rect class="box-alt" x="84" y="562" width="200" height="68" rx="8"/>
   <text class="box-title" x="104" y="586">MySQL 8</text>
   <text class="box-sub" x="104" y="604">users · books · chapters</text>
-  <text class="box-sub" x="104" y="620">notes · mindmaps · exports</text>
+  <text class="box-sub" x="104" y="620">notes · mindmaps · feedbacks</text>
   <rect class="box-alt" x="304" y="562" width="212" height="68" rx="8"/>
   <text class="box-title" x="324" y="586">对象存储 COS</text>
   <text class="box-sub" x="324" y="604">书封 · OCR 临时图</text>
@@ -100,8 +100,8 @@
   <text class="box-title" x="954" y="586">通义千问</text>
   <text class="box-sub" x="954" y="604">整理 · 导图 · 多模态</text>
   <rect class="box-alt" x="584" y="646" width="160" height="52" rx="8"/>
-  <text class="box-title" x="604" y="670">腾讯云 OCR</text>
-  <text class="box-sub" x="604" y="688">备用识别链路</text>
+  <text class="box-title" x="604" y="670">智谱 GLM</text>
+  <text class="box-sub" x="604" y="688">备用多模态识别</text>
   <rect class="box-alt" x="764" y="646" width="150" height="52" rx="8"/>
   <text class="box-title" x="784" y="670">Node.js 渲染</text>
   <text class="box-sub" x="784" y="688">Markdown → PNG</text>
