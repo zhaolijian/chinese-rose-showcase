@@ -244,7 +244,6 @@ book_info（ISBN 查询缓存，与用户无关）
 ### 6.4 相关链接
 
 - 作品集单页（本项目）：[https://zhaolijian.github.io/cases/yueji.html](https://zhaolijian.github.io/cases/yueji.html)
-- 延伸阅读：[0→1 的关键动作不是做出来，而是早点判断该不该继续](https://zhaolijian.github.io/thinking/zero-to-one-stop-loss.html)（同一作品集站点的产品思考文章）
 
 ---
 
@@ -258,7 +257,7 @@ book_info（ISBN 查询缓存，与用户无关）
 
 ## 相关仓库与链接
 
-- [geo-showcase](https://github.com/zhaolijian/geo-showcase)：源引 GEO：诊断 → 策略 → 执行 → 回测四段闭环 + 四层诊断（信源/关联/信任/采纳）+ 文章 Agent + web 端三平台实测
+- [geo-showcase](https://github.com/zhaolijian/geo-showcase)：源引 GEO：诊断 → 策略 → 执行 → 回测四段闭环 + 四层诊断（信源/关联/信任/采纳）+ 文章 Agent + Web + App 双端实测
 - [ai-lab](https://github.com/zhaolijian/ai-lab)：AI 应用方法论集（含 OCR→知识库流水线的方法论抽象）
 - [yanpei-showcase](https://github.com/zhaolijian/yanpei-showcase)：颜配：AI 肤质检测 App 的工程复盘
 - [ProductThinking](https://github.com/zhaolijian/ProductThinking)：产品思考文章与读书笔记
